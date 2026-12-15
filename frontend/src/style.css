@@ -1128,6 +1128,45 @@ select {
   border: 1px solid var(--brand-border);
 }
 
+.attendance-stat {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  font-variant-numeric: tabular-nums;
+}
+
+.attendance-stat strong {
+  color: var(--ink);
+  font-size: 15px;
+}
+
+.roster-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.roster-head h3 {
+  margin: 0;
+}
+
+.absent-block {
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 1px dashed var(--border-strong);
+}
+
+.absent-title {
+  margin: 0 0 6px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ink-secondary);
+}
+
 .nav-footer {
   margin-top: 12px;
   display: grid;

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onMounted, ref } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import { showConfirmDialog } from 'vant'
 import { dateTime, photoStatus, type ApiClient, type EventItem, type Photo, type User } from './types'
 
@@ -13,6 +13,14 @@ const galleryUser = ref<User | null>(null)
 const gallery = ref<Photo[]>([])
 const selectedEvent = ref<EventItem | null>(null)
 const records = ref<{ id: string; name: string; student_id: string; checked_at: string }[]>([])
+const expectedUsers = computed(() => users.value.filter(u => u.status === 'active' && (u.role !== 'admin' || u.enrolled)))
+const absentUsers = computed(() => {
+  const checked = new Set(records.value.map(r => r.student_id))
+  return expectedUsers.value.filter(u => !checked.has(u.student_id))
+})
+function expectedCount(event: EventItem) {
+  return Math.max(expectedUsers.value.length, event.count ?? 0)
+}
 function localInput(date: Date) { return new Date(date.getTime() - date.getTimezoneOffset() * 60000).toISOString().slice(0, 16) }
 const form = ref({ name: '', start: localInput(new Date(Date.now() - 300000)), end: localInput(new Date(Date.now() + 7200000)) })
 async function load() {
@@ -100,7 +108,11 @@ onMounted(load)
           <small>{{ event.status === 'cancelled' ? '已取消' : new Date(event.ends_at).getTime() < Date.now() ? '已结束' : '进行中' }}</small>
         </h3>
         <p class="sub">{{ dateTime(event.starts_at) }} — {{ dateTime(event.ends_at) }}</p>
-        <p>{{ event.count }} 人签到</p>
+        <p class="attendance-stat">
+          <strong>{{ event.count ?? 0 }} / {{ expectedCount(event) }}</strong> 人已签到
+          <span v-if="expectedCount(event) > 0 && (event.count ?? 0) >= expectedCount(event)" class="status-pill ready">全员已签</span>
+          <span v-else-if="expectedCount(event) > (event.count ?? 0)" class="status-pill pending">未签 {{ expectedCount(event) - (event.count ?? 0) }} 人</span>
+        </p>
         <label class="small-label">签到链接<input :value="link(event)" readonly aria-label="签到链接"></label>
         <div class="button-row">
           <button :disabled="busy" @click="copyLink(event)">复制链接</button>
@@ -109,10 +121,22 @@ onMounted(load)
         </div>
       </article>
       <section v-if="selectedEvent" class="sub-panel">
-        <h3>{{ selectedEvent.name }} · 签到名单</h3>
+        <div class="roster-head">
+          <h3>{{ selectedEvent.name }} · 签到名单</h3>
+          <span class="status-pill" :class="absentUsers.length === 0 && records.length > 0 ? 'ready' : 'pending'">
+            {{ records.length }} / {{ Math.max(expectedUsers.length, records.length) }} 人已签到
+          </span>
+        </div>
         <p v-if="!records.length" class="sub">暂无签到记录。</p>
         <div v-for="item in records" :key="item.id" class="record-row">
           <div><b>{{ item.name }}</b><small>{{ item.student_id }}</small></div><time>{{ dateTime(item.checked_at) }}</time>
+        </div>
+        <div v-if="absentUsers.length" class="absent-block">
+          <p class="absent-title">未签到（{{ absentUsers.length }} 人）</p>
+          <div v-for="u in absentUsers" :key="u.id" class="record-row">
+            <div><b>{{ u.name }}</b><small>{{ u.student_id }}</small></div>
+            <span class="status-pill" :class="u.enrolled ? 'pending' : 'uploaded'">{{ u.enrolled ? '未签到' : '未录入人脸' }}</span>
+          </div>
         </div>
       </section>
     </div>
