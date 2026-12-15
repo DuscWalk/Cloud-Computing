@@ -55,6 +55,7 @@ GitHub Actions 在推送 main 或 PR 时检查 Python、TypeScript、迁移、�
 
 - 注册：`POST /api/auth/register`，multipart 基本信息与照片。
 - 登录/退出：`POST /api/auth/login`、`POST /api/auth/logout`。
+- 普通用户注销：在「我的照片」选择「注销账号」，输入当前密码并二次确认。`DELETE /api/me`（JSON：`{"password":"当前密码"}`）永久删除本人账号、标准照及人脸特征、关联录入任务和签到记录，所有会话失效。管理员账号受保护。
 - 本人：`GET /api/me`、`GET/POST /api/me/photos`、`DELETE /api/me/photos/{id}`。
 - 私有图片：`GET /api/photos/{id}`，仅本人可访问。
 - 匿名签到：`POST /api/uploads`，提交照片、`event_id` 和 `Idempotency-Key`，返回 202；轮询任务获取真实结果。

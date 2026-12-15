@@ -21,6 +21,7 @@ from sqlalchemy import delete, select, update
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from sqlalchemy.orm import Session
 
+from app.accounts import erase_account, erase_photo
 from app.admin_api import router as admin_router
 from app.config import get_settings
 from app.db import get_db
@@ -28,7 +29,6 @@ from app.jobs import (
     MESSAGES,
     PENDING,
     create_job,
-    finish,
     job_token,
     job_view,
     queue_lock,
@@ -48,7 +48,7 @@ from app.models import (
     UserSession,
     utcnow,
 )
-from app.schemas import LoginData, RegisterData
+from app.schemas import DeleteAccountData, LoginData, RegisterData
 from app.security import (
     DUMMY_HASH,
     SESSION_COOKIE,
@@ -241,6 +241,10 @@ def logout(request: Request, response: Response, db: DB):
     if token:
         db.execute(delete(UserSession).where(UserSession.token_hash == digest(token)))
         db.commit()
+    clear_session_cookie(response)
+
+
+def clear_session_cookie(response: Response):
     response.delete_cookie(
         SESSION_COOKIE,
         path="/api",
@@ -253,6 +257,19 @@ def logout(request: Request, response: Response, db: DB):
 @app.get("/api/me")
 def me(user: Authenticated):
     return user_view(user)
+
+
+@app.delete("/api/me", status_code=204, dependencies=Unsafe)
+def delete_me(
+    request: Request, response: Response, data: DeleteAccountData, user: Authenticated, db: DB
+):
+    limit(request, "delete_account", 5)
+    if user.role != "user":
+        raise HTTPException(409, "管理员账号需要通过服务器命令管理")
+    if not verify_password(data.password, user.password_hash):
+        raise HTTPException(403, "当前密码错误，账号未注销")
+    erase_account(db, user.id, verified_hash=user.password_hash)
+    clear_session_cookie(response)
 
 
 @app.get("/api/me/photos")
@@ -340,12 +357,7 @@ def delete_photo(photo_id: str, user: Authenticated, db: DB):
     if not photo or photo.user_id != user.id:
         raise HTTPException(404, "照片不存在")
     key = photo.storage_key
-    for job in db.scalars(select(RecognitionJob).where(RecognitionJob.photo_id == photo.id)):
-        if job.status in PENDING:
-            finish(db, job, "photo_removed")
-    db.flush()
-    db.execute(delete(RecognitionJob).where(RecognitionJob.photo_id == photo.id))
-    db.delete(photo)
+    erase_photo(db, photo)
     db.commit()
     remove_image(key)
 

@@ -4,9 +4,10 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException
 from fastapi.responses import FileResponse
-from sqlalchemy import delete, func, select, update
+from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session
 
+from app.accounts import erase_account, erase_photo
 from app.config import get_settings
 from app.db import get_db
 from app.jobs import MESSAGES, PENDING, finish, queue_lock, worker_ready
@@ -95,39 +96,11 @@ def set_user_state(user_id: str, data: UserState, actor: Admin, db: DB):
     return {"status": user.status}
 
 
-def erase_photo(db: Session, photo: Photo):
-    for job in db.scalars(select(RecognitionJob).where(RecognitionJob.photo_id == photo.id)):
-        if job.status in PENDING:
-            finish(db, job, "photo_removed")
-    db.flush()
-    db.execute(delete(RecognitionJob).where(RecognitionJob.photo_id == photo.id))
-    db.delete(photo)
-
-
 @router.delete("/users/{user_id}", status_code=204, dependencies=Unsafe)
 def delete_user(user_id: str, actor: Admin, db: DB):
-    queue_lock(db)
-    user = db.get(User, user_id)
-    if not user:
-        raise HTTPException(404, "账号不存在")
-    if user.id == actor.id or user.role == "admin":
+    if user_id == actor.id:
         raise HTTPException(409, "不能通过页面删除管理员账号")
-    photos = list(db.scalars(select(Photo).where(Photo.user_id == user.id)))
-    keys = [p.storage_key for p in photos]
-    for photo in photos:
-        erase_photo(db, photo)
-    db.execute(delete(RecognitionJob).where(RecognitionJob.user_id == user.id))
-    db.execute(delete(AttendanceRecord).where(AttendanceRecord.user_id == user.id))
-    db.execute(delete(UserSession).where(UserSession.user_id == user.id))
-    db.execute(
-        update(AttendanceEvent).where(AttendanceEvent.created_by == user.id).values(created_by=None)
-    )
-    db.flush()
-    db.delete(user)
-    db.get(Counter, "registered_users").value -= 1
-    db.commit()
-    for key in keys:
-        remove_image(key)
+    erase_account(db, user_id)
 
 
 @router.get("/users/{user_id}/photos")

@@ -24,6 +24,10 @@ class RegisterData(BaseModel):
         return value
 
 
+class DeleteAccountData(BaseModel, extra="forbid"):
+    password: str = Field(min_length=1, max_length=128)
+
+
 class LoginData(BaseModel):
     username: str = Field(min_length=1, max_length=32)
     password: str = Field(min_length=1, max_length=128)

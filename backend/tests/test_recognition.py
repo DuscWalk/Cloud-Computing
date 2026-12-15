@@ -20,8 +20,10 @@ from app.models import (
     Photo,
     RecognitionJob,
     User,
+    UserSession,
     utcnow,
 )
+from app.security import SESSION_COOKIE
 from app.vision import Encoding, FaceRejected
 
 
@@ -266,3 +268,63 @@ def test_out_of_order_enrollment_cannot_replace_newer_template(client, image):
         assert db.get(Photo, second["photo"]["id"]).status == "ready"
         assert db.get(Photo, first["photo"]["id"]).status == "rejected"
         assert db.get(User, first["user"]["id"]).active_photo_revision == 2
+
+
+def test_self_deletion_removes_enrollment_records_sessions_and_releases_slot(
+    client, image, event_id
+):
+    user_id = enrolled(client, image)["user"]["id"]
+    other = enrolled(client, image, "student02", "2026002", vector(1))
+    assert run(checkin(client, image, event_id).json()["id"]) == "checked_in"
+    assert login(client).status_code == 200
+    client.cookies.delete(SESSION_COOKIE)
+    assert login(client).status_code == 200
+    assert (
+        client.post("/api/me/photos", files={"photo": ("new.jpg", image, "image/jpeg")}).status_code
+        == 202
+    )
+    with Session(get_engine()) as db:
+        paths = [
+            get_settings().storage_dir / key
+            for key in db.scalars(select(Photo.storage_key).where(Photo.user_id == user_id))
+        ]
+        assert len(paths) == 2 and all(path.exists() for path in paths)
+        assert (
+            db.scalar(
+                select(func.count()).select_from(UserSession).where(UserSession.user_id == user_id)
+            )
+            == 2
+        )
+    response = client.request("DELETE", "/api/me", json={"password": "test-password-2026"})
+    assert response.status_code == 204, response.text
+    assert SESSION_COOKIE not in client.cookies
+    assert client.get("/api/me").status_code == 401
+    assert login(client).status_code == 401
+    assert not any(path.exists() for path in paths)
+    with Session(get_engine()) as db:
+        assert db.get(User, user_id) is None
+        for model in (Photo, RecognitionJob, AttendanceRecord, UserSession):
+            assert db.scalar(select(model).where(model.user_id == user_id)) is None
+        assert db.get(Counter, "registered_users").value == 1
+        assert db.get(Counter, "recognition_pending").value == 0
+        assert db.get(Photo, other["photo"]["id"]).status == "ready"
+    assert register(client, image).status_code == 201
+
+
+def test_self_deletion_requires_csrf_password_and_regular_account(client, image):
+    user_id = register(client, image).json()["user"]["id"]
+    data = {"password": "test-password-2026"}
+    assert client.request("DELETE", "/api/me", json=data).status_code == 401
+    assert login(client).status_code == 200
+    assert (
+        client.request("DELETE", "/api/me", json=data, headers={"X-CSRF-Token": ""}).status_code
+        == 403
+    )
+    assert client.request("DELETE", "/api/me", json={"password": "incorrect"}).status_code == 403
+    assert client.request("DELETE", "/api/me", json={**data, "user_id": "other"}).status_code == 422
+    assert client.get("/api/me").json()["id"] == user_id
+    with Session(get_engine()) as db:
+        db.get(User, user_id).role = "admin"
+        db.commit()
+    assert client.request("DELETE", "/api/me", json=data).status_code == 409
+    assert client.get("/api/me").json()["role"] == "admin"
