@@ -259,7 +259,6 @@ onUnmounted(() => { clearPhoto(); stopPolling() })
       />
 
       <button class="primary" :disabled="busy || preparing || !initialized || !photo || !canCheckin" @click="anonymousCheckin"><van-icon aria-hidden="true" name="passed" /> {{ busy ? '提交中…' : pending(job) ? '正在处理…' : '开始签到' }}</button>
-      <p class="privacy">照片仅用于本次身份核验，临时签到照片 24 小时后自动清理。</p>
 
       <div class="actions">
         <button :disabled="busy" @click="go('register')"><van-icon aria-hidden="true" name="add-o" /> 注册账号</button>
