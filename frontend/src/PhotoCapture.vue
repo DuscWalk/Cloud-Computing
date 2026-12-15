@@ -4,7 +4,6 @@ import { Icon as VanIcon } from 'vant'
 
 const props = defineProps<{
   inputLabel: string
-  hint: string
   preview: string
   preparing: boolean
   hasPhoto: boolean
@@ -162,7 +161,6 @@ onUnmounted(stopCamera)
           <span>{{ hasPhoto ? '重选照片' : '从相册选择' }}</span>
         </label>
       </div>
-      <small class="capture-hint">{{ hint }}</small>
     </div>
 
     <p v-if="cameraError" class="camera-error" role="alert">{{ cameraError }}</p>

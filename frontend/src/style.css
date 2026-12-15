@@ -376,7 +376,7 @@ select {
 .capture-picker {
   border: 1.5px dashed var(--border-strong);
   border-radius: var(--radius-md);
-  padding: 16px 14px 12px;
+  padding: 14px;
   background: var(--surface-muted);
   text-align: center;
   transition: border-color 0.16s ease, background-color 0.16s ease;
@@ -451,13 +451,6 @@ select {
 .capture-file-btn:focus-within {
   outline: 2px solid var(--brand);
   outline-offset: 2px;
-}
-
-.capture-hint {
-  display: block;
-  margin-top: 10px;
-  font-size: 12px;
-  color: var(--ink-muted);
 }
 
 .camera-stage {

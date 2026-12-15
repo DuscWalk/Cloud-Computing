@@ -5,7 +5,7 @@ import AdminPanel from './AdminPanel.vue'
 import PhotoCapture from './PhotoCapture.vue'
 import { dateTime, pending, photoStatus, type Attendance, type EventItem, type Job, type Photo, type User } from './types'
 
-type Page = 'home' | 'register' | 'login' | 'profile' | 'records' | 'admin'
+type Page = 'home' | 'register' | 'login' | 'profile' | 'deleteAccount' | 'records' | 'admin'
 const csrf = ref('')
 const me = ref<User | null>(null)
 const mode = ref<Page>('home')
@@ -20,6 +20,7 @@ const records = ref<Attendance[]>([])
 const events = ref<EventItem[]>([])
 const selectedEvent = ref(new URLSearchParams(location.search).get('event') || '')
 const form = ref({ name: '', student_id: '', username: '', password: '', consent: false })
+const deletionPassword = ref('')
 const loginForm = ref({ username: '', password: '' })
 const photo = ref<File | null>(null)
 const preview = ref('')
@@ -27,7 +28,7 @@ const requestKey = ref('')
 const loggedIn = computed(() => Boolean(me.value))
 const activeEvent = computed(() => events.value.find(e => e.id === selectedEvent.value))
 const canCheckin = computed(() => activeEvent.value?.phase === 'open' && !pending(job.value))
-const titles = { home: '手机人脸签到', register: '注册并录入人脸', login: '登录', profile: '我的照片', records: '签到记录', admin: '签到管理' }
+const titles = { home: '手机人脸签到', register: '注册并录入人脸', login: '登录', profile: '我的照片', deleteAccount: '注销账号', records: '签到记录', admin: '签到管理' }
 let timer: ReturnType<typeof setTimeout> | undefined
 let generation = 0
 let selection = 0
@@ -119,10 +120,35 @@ function login() { return perform(async () => {
   if (job.value?.kind === 'capture' && !pending(job.value)) { stopPolling(); job.value = null; rememberJob() }
   loginForm.value.password = ''; message.value = '登录成功'; mode.value = 'profile'; clearPhoto(); await loadPhotos()
 }) }
+async function endSession(notice: string) {
+  me.value = null; photos.value = []; records.value = []; deletionPassword.value = ''
+  stopPolling(); job.value = null; rememberJob(); clearPhoto()
+  mode.value = 'home'; message.value = notice; await loadEvents()
+}
 function logout() { return perform(async () => {
-  await api('/api/auth/logout', { method: 'POST' }); me.value = null; photos.value = []; records.value = []
-  stopPolling(); job.value = null; rememberJob(); clearPhoto(); mode.value = 'home'; message.value = '已退出登录'; await loadEvents()
+  await api('/api/auth/logout', { method: 'POST' })
+  await endSession('已退出登录')
 }) }
+async function deleteAccount() {
+  if (busy.value || !deletionPassword.value || me.value?.role !== 'user') return
+  try {
+    await showConfirmDialog({
+      title: '确认永久注销？',
+      message: `注销 ${me.value.username} 后，账号、标准照片、人脸特征和签到记录将被永久删除，无法恢复。`,
+      confirmButtonText: '永久注销', confirmButtonColor: 'var(--danger)', cancelButtonText: '取消',
+    })
+  } catch { deletionPassword.value = ''; return }
+  await perform(async () => {
+    await api('/api/me', {
+      method: 'DELETE', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ password: deletionPassword.value }),
+    })
+    loginForm.value = { username: '', password: '' }
+    form.value = { name: '', student_id: '', username: '', password: '', consent: false }
+    await endSession('账号已永久注销，所有设备已退出登录。')
+  })
+  deletionPassword.value = ''
+}
 function uploadStandard() { return perform(async () => {
   const data = await api<{ job: Job }>('/api/me/photos', { method: 'POST', body: formData({}, photo.value) })
   startJob(data.job); clearPhoto(); await loadPhotos(false)
@@ -160,7 +186,7 @@ async function loadEvents() {
 }
 async function go(next: Page) {
   if (busy.value) return
-  error.value = ''; message.value = ''; clearPhoto(); mode.value = next
+  deletionPassword.value = ''; error.value = ''; message.value = ''; clearPhoto(); mode.value = next
   try {
     if (next === 'profile') await loadPhotos()
     if (next === 'records') records.value = (await api<{ items: Attendance[] }>('/api/me/attendance')).items
@@ -225,7 +251,6 @@ onUnmounted(() => { clearPhoto(); stopPolling() })
 
       <PhotoCapture
         input-label="签到照片"
-        hint="网页深色取景直接拍照（无白光闪屏），或从相册选择"
         :preview="preview"
         :preparing="preparing"
         :has-photo="Boolean(photo)"
@@ -252,7 +277,6 @@ onUnmounted(() => { clearPhoto(); stopPolling() })
       <label>密码<input v-model="form.password" type="password" minlength="8" maxlength="128" placeholder="至少 8 位" autocomplete="new-password" required></label>
       <PhotoCapture
         input-label="标准照片"
-        hint="正面清晰单人照，支持网页直接拍照或从相册选择"
         :preview="preview"
         :preparing="preparing"
         :has-photo="Boolean(photo)"
@@ -272,6 +296,16 @@ onUnmounted(() => { clearPhoto(); stopPolling() })
       <div class="actions">
         <button type="button" :disabled="busy" @click="go('register')">注册账号</button>
         <button type="button" :disabled="busy" @click="go('home')">返回签到</button>
+      </div>
+    </form>
+
+    <form v-else-if="mode === 'deleteAccount' && me?.role === 'user'" class="surface" @submit.prevent="deleteAccount">
+      <h2>{{ me.name }} · {{ me.username }}</h2>
+      <p class="notice error">注销将永久删除账号、标准照片、人脸特征和签到记录，并退出所有设备。此操作无法撤销。</p>
+      <label>当前密码<input v-model="deletionPassword" type="password" autocomplete="current-password" maxlength="128" required :disabled="busy"></label>
+      <div class="actions">
+        <button type="button" :disabled="busy" @click="go('profile')">取消</button>
+        <button class="danger-text" type="submit" :disabled="busy || !deletionPassword">确认注销</button>
       </div>
     </form>
 
@@ -305,7 +339,6 @@ onUnmounted(() => { clearPhoto(); stopPolling() })
 
         <PhotoCapture
           input-label="新标准照片"
-          hint="每人最多保留 5 张照片，支持网页拍照或从相册选择"
           :preview="preview"
           :preparing="preparing"
           :has-photo="Boolean(photo)"
@@ -318,6 +351,7 @@ onUnmounted(() => { clearPhoto(); stopPolling() })
       <div class="nav-footer">
         <button class="secondary" :disabled="busy" @click="go('records')"><van-icon aria-hidden="true" name="notes-o" /> 查看签到记录</button>
         <button v-if="me?.role === 'admin'" class="secondary" :disabled="busy" @click="go('admin')"><van-icon aria-hidden="true" name="setting-o" /> 管理活动与人员</button>
+        <button v-if="me?.role === 'user'" class="secondary danger-text" :disabled="busy" @click="go('deleteAccount')">注销账号</button>
         <button class="link" :disabled="busy" @click="go('home')">返回签到</button>
       </div>
     </template>
