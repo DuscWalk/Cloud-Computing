@@ -1,7 +1,7 @@
 export type ApiClient = <T>(path: string, options?: RequestInit) => Promise<T>
 export interface User { id: string; name: string; student_id: string; username: string; role: string; status: string; enrolled?: boolean }
 export interface Job {
-  id: string; token?: string; kind: string; status: string; message: string; result_code?: string
+  id: string; token?: string; owner_id?: string; kind: string; status: string; message: string; result_code?: string
   result?: { name: string; event_name: string; checked_at: string }
 }
 export interface Photo { id: string; status: string; created_at: string; reason?: string; job?: Job }

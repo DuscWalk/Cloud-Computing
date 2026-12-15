@@ -89,6 +89,7 @@ function rememberJob() {
   try { if (job.value) sessionStorage.setItem('attendance-job', JSON.stringify(job.value)); else sessionStorage.removeItem('attendance-job') } catch { /* Storage can be disabled in private browsers. */ }
 }
 function stopPolling() { clearTimeout(timer); generation++ }
+function clearJob() { stopPolling(); job.value = null; rememberJob() }
 function startJob(value: Job) {
   stopPolling(); job.value = value; pollAttempts = 0; rememberJob()
   if (pending(value)) timer = setTimeout(() => pollJob(generation), 900)
@@ -99,7 +100,7 @@ async function pollJob(ticket: number) {
   try {
     const data = await api<Job>(`/api/jobs/${current.id}`, { headers: current.token ? { 'X-Job-Token': current.token } : {} })
     if (ticket !== generation) return
-    job.value = { ...data, token: current.token }; rememberJob()
+    job.value = { ...data, token: current.token, owner_id: current.owner_id }; rememberJob()
     if (!pending(data)) { if (mode.value === 'profile' && me.value) await loadPhotos(false); return }
   } catch (e) {
     if (ticket !== generation) return
@@ -110,14 +111,14 @@ async function pollJob(ticket: number) {
 }
 function refreshJob() { clearTimeout(timer); pollAttempts = 0; void pollJob(generation) }
 function register() { return perform(async () => {
-  const data = await api<{ job: Job }>('/api/auth/register', { method: 'POST', body: formData(form.value, photo.value) })
-  startJob(data.job); message.value = '账号已创建，正在核验标准照片。请登录查看照片。'
+  const data = await api<{ user: User; job: Job }>('/api/auth/register', { method: 'POST', body: formData(form.value, photo.value) })
+  startJob({ ...data.job, owner_id: data.user.id }); message.value = '账号已创建，正在核验标准照片。请登录查看照片。'
   loginForm.value.username = form.value.username; form.value.password = ''; form.value.consent = false
   clearPhoto(); mode.value = 'login'
 }) }
 function login() { return perform(async () => {
   me.value = (await api<{ user: User }>('/api/auth/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(loginForm.value) })).user
-  if (job.value?.kind === 'capture' && !pending(job.value)) { stopPolling(); job.value = null; rememberJob() }
+  if (job.value && (!pending(job.value) || job.value.owner_id !== me.value.id)) clearJob()
   loginForm.value.password = ''; message.value = '登录成功'; mode.value = 'profile'; clearPhoto(); await loadPhotos()
 }) }
 async function endSession(notice: string) {
@@ -151,10 +152,10 @@ async function deleteAccount() {
 }
 function uploadStandard() { return perform(async () => {
   const data = await api<{ job: Job }>('/api/me/photos', { method: 'POST', body: formData({}, photo.value) })
-  startJob(data.job); clearPhoto(); await loadPhotos(false)
+  startJob({ ...data.job, owner_id: me.value?.id }); clearPhoto(); await loadPhotos(false)
 }) }
 function reindex(item: Photo) { return perform(async () => {
-  const data = await api<{ job: Job }>(`/api/me/photos/${item.id}/reindex`, { method: 'POST' }); startJob(data.job); await loadPhotos(false)
+  const data = await api<{ job: Job }>(`/api/me/photos/${item.id}/reindex`, { method: 'POST' }); startJob({ ...data.job, owner_id: me.value?.id }); await loadPhotos(false)
 }) }
 function anonymousCheckin() { return perform(async () => {
   if (!selectedEvent.value) throw new Error('请选择签到活动')
@@ -174,7 +175,7 @@ async function loadPhotos(resume = true) {
   if (!me.value) return
   photos.value = (await api<{ items: Photo[] }>('/api/me/photos')).items
   const inProgress = photos.value.map(p => p.job).find(j => j && pending(j))
-  if (resume && inProgress && (!job.value || job.value.id !== inProgress.id)) startJob(inProgress)
+  if (resume && inProgress && (!job.value || job.value.id !== inProgress.id)) startJob({ ...inProgress, owner_id: me.value.id })
 }
 async function loadEvents() {
   events.value = (await api<{ items: EventItem[] }>('/api/events')).items
@@ -186,6 +187,7 @@ async function loadEvents() {
 }
 async function go(next: Page) {
   if (busy.value) return
+  if (job.value && !pending(job.value)) clearJob()
   deletionPassword.value = ''; error.value = ''; message.value = ''; clearPhoto(); mode.value = next
   try {
     if (next === 'profile') await loadPhotos()
@@ -223,6 +225,7 @@ onUnmounted(() => { clearPhoto(); stopPolling() })
       <div class="job-head">
         <b><span v-if="pending(job)" class="pulse-dot" aria-hidden="true"></span>{{ job.kind === 'enrollment' ? '人脸录入' : '签到结果' }}</b>
         <button v-if="pending(job)" class="link compact" @click="refreshJob"><van-icon aria-hidden="true" name="replay" /> 刷新结果</button>
+        <button v-else class="link compact" aria-label="关闭提示" @click="clearJob"><van-icon aria-hidden="true" name="cross" /></button>
       </div>
       <p>{{ job.message }}</p>
       <div v-if="job.result" class="job-receipt">
