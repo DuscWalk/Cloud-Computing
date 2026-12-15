@@ -67,63 +67,77 @@ onMounted(load)
 </script>
 
 <template>
-  <section>
+  <section class="admin-stack">
     <div v-if="error" class="notice error" role="alert">{{ error }}</div>
     <div v-if="info" class="notice success" role="status">{{ info }}</div>
+
     <div v-if="overview" class="summary-grid">
-      <div><b>{{ overview.worker_ready ? '就绪' : '准备中' }}</b><small>识别服务</small></div>
+      <div><b :class="overview.worker_ready ? 'ok' : 'warn'">{{ overview.worker_ready ? '就绪' : '准备中' }}</b><small>识别服务</small></div>
       <div><b>{{ overview.pending_jobs }} / {{ overview.queue_capacity }}</b><small>待处理任务</small></div>
       <div><b>{{ overview.records }}</b><small>签到记录</small></div>
     </div>
+
     <button class="secondary" :disabled="busy" @click="load">刷新管理信息</button>
-    <h2 class="section-title">创建签到活动</h2>
-    <form @submit.prevent="createEvent">
-      <label>活动名称<input v-model="form.name" maxlength="100" required></label>
-      <div class="form-grid">
-        <label>开始时间<input v-model="form.start" type="datetime-local" required></label>
-        <label>结束时间<input v-model="form.end" type="datetime-local" required></label>
-      </div>
-      <button class="primary" :disabled="busy">创建活动</button>
-    </form>
-    <h2 class="section-title">活动与签到记录</h2>
-    <p v-if="!events.length" class="sub">暂无活动，请先创建。</p>
-    <article v-for="event in events" :key="event.id" class="event-card">
-      <h3>{{ event.name }}</h3>
-      <p class="sub">{{ dateTime(event.starts_at) }} — {{ dateTime(event.ends_at) }}</p>
-      <p>{{ event.status === 'cancelled' ? '已取消' : new Date(event.ends_at).getTime() < Date.now() ? '已结束' : '已发布' }} · {{ event.count }} 人签到</p>
-      <label class="small-label">签到链接<input :value="link(event)" readonly aria-label="签到链接"></label>
-      <div class="button-row">
-        <button :disabled="busy" @click="copyLink(event)">复制链接</button>
-        <button :disabled="busy" @click="viewRecords(event)">查看记录</button>
-        <button v-if="event.status !== 'cancelled'" class="danger-text" :disabled="busy" @click="cancel(event)">取消活动</button>
-      </div>
-    </article>
-    <section v-if="selectedEvent" class="event-card">
-      <h3>{{ selectedEvent.name }} · 签到名单</h3>
-      <p v-if="!records.length" class="sub">暂无签到记录。</p>
-      <div v-for="item in records" :key="item.id" class="record-row">
-        <div><b>{{ item.name }}</b><small>{{ item.student_id }}</small></div><time>{{ dateTime(item.checked_at) }}</time>
-      </div>
-    </section>
-    <h2 class="section-title">人员与照片库</h2>
-    <article v-for="user in users" :key="user.id" class="event-card">
-      <h3>{{ user.name }} <small>{{ user.role === 'admin' ? '管理员' : '用户' }}</small></h3>
-      <p class="sub">{{ user.student_id }} · {{ user.username }}</p>
-      <p>{{ user.status === 'disabled' ? '账号已停用' : user.enrolled ? '人脸已录入' : '尚未完成人脸录入' }}</p>
-      <div class="button-row">
-        <button :disabled="busy" @click="showPhotos(user)">查看照片</button>
-        <button v-if="user.role !== 'admin'" :disabled="busy" @click="toggle(user)">{{ user.status === 'active' ? '停用' : '启用' }}</button>
-        <button v-if="user.role !== 'admin'" class="danger-text" :disabled="busy" @click="removeUser(user)">删除账号</button>
-      </div>
-    </article>
-    <section v-if="galleryUser" class="event-card">
-      <h3>{{ galleryUser.name }} · 标准照片</h3>
-      <p v-if="!gallery.length" class="sub">暂无照片。</p>
-      <div v-for="photo in gallery" :key="photo.id" class="gallery-row">
-        <img :src="`/api/admin/photos/${photo.id}`" alt="人员标准照片" class="thumbnail">
-        <div><b>{{ photoStatus(photo.status) }}</b><small v-if="photo.reason">{{ photo.reason }}</small></div>
-        <button class="danger-text" :disabled="busy" @click="removePhoto(photo)">删除</button>
-      </div>
-    </section>
+
+    <div class="surface">
+      <h2 class="section-title">创建签到活动</h2>
+      <form @submit.prevent="createEvent">
+        <label>活动名称<input v-model="form.name" maxlength="100" required></label>
+        <div class="form-grid">
+          <label>开始时间<input v-model="form.start" type="datetime-local" required></label>
+          <label>结束时间<input v-model="form.end" type="datetime-local" required></label>
+        </div>
+        <button class="primary" :disabled="busy">创建活动</button>
+      </form>
+    </div>
+
+    <div class="surface">
+      <h2 class="section-title">活动与签到记录</h2>
+      <p v-if="!events.length" class="sub">暂无活动，请先创建。</p>
+      <article v-for="event in events" :key="event.id" class="event-card">
+        <h3>
+          <span>{{ event.name }}</span>
+          <small>{{ event.status === 'cancelled' ? '已取消' : new Date(event.ends_at).getTime() < Date.now() ? '已结束' : '进行中' }}</small>
+        </h3>
+        <p class="sub">{{ dateTime(event.starts_at) }} — {{ dateTime(event.ends_at) }}</p>
+        <p>{{ event.count }} 人签到</p>
+        <label class="small-label">签到链接<input :value="link(event)" readonly aria-label="签到链接"></label>
+        <div class="button-row">
+          <button :disabled="busy" @click="copyLink(event)">复制链接</button>
+          <button :disabled="busy" @click="viewRecords(event)">查看记录</button>
+          <button v-if="event.status !== 'cancelled'" class="danger-text" :disabled="busy" @click="cancel(event)">取消活动</button>
+        </div>
+      </article>
+      <section v-if="selectedEvent" class="sub-panel">
+        <h3>{{ selectedEvent.name }} · 签到名单</h3>
+        <p v-if="!records.length" class="sub">暂无签到记录。</p>
+        <div v-for="item in records" :key="item.id" class="record-row">
+          <div><b>{{ item.name }}</b><small>{{ item.student_id }}</small></div><time>{{ dateTime(item.checked_at) }}</time>
+        </div>
+      </section>
+    </div>
+
+    <div class="surface">
+      <h2 class="section-title">人员与照片库</h2>
+      <article v-for="user in users" :key="user.id" class="event-card">
+        <h3><span>{{ user.name }}</span><small>{{ user.role === 'admin' ? '管理员' : '用户' }}</small></h3>
+        <p class="sub">{{ user.student_id }} · {{ user.username }}</p>
+        <p>{{ user.status === 'disabled' ? '账号已停用' : user.enrolled ? '人脸已录入' : '尚未完成人脸录入' }}</p>
+        <div class="button-row">
+          <button :disabled="busy" @click="showPhotos(user)">查看照片</button>
+          <button v-if="user.role !== 'admin'" :disabled="busy" @click="toggle(user)">{{ user.status === 'active' ? '停用' : '启用' }}</button>
+          <button v-if="user.role !== 'admin'" class="danger-text" :disabled="busy" @click="removeUser(user)">删除账号</button>
+        </div>
+      </article>
+      <section v-if="galleryUser" class="sub-panel">
+        <h3>{{ galleryUser.name }} · 标准照片</h3>
+        <p v-if="!gallery.length" class="sub">暂无照片。</p>
+        <div v-for="photo in gallery" :key="photo.id" class="gallery-row">
+          <img :src="`/api/admin/photos/${photo.id}`" alt="人员标准照片" class="thumbnail">
+          <div><b class="status-pill" :class="photo.status">{{ photoStatus(photo.status) }}</b><small v-if="photo.reason">{{ photo.reason }}</small></div>
+          <button class="danger-text" :disabled="busy" @click="removePhoto(photo)">删除</button>
+        </div>
+      </section>
+    </div>
   </section>
 </template>

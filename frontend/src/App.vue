@@ -183,84 +183,154 @@ onUnmounted(() => { clearPhoto(); stopPolling() })
 </script>
 
 <template>
-  <main class="shell">
+  <main class="shell" :class="{ wide: mode === 'admin' }">
     <header>
-      <div><span class="eyebrow">NJU · CLOUD ATTENDANCE</span><h1>{{ titles[mode] }}</h1></div>
+      <div>
+        <div class="brand-bar"><span class="brand-dot" aria-hidden="true"></span><span class="eyebrow">NJU · CLOUD ATTENDANCE</span></div>
+        <h1>{{ titles[mode] }}</h1>
+      </div>
       <button v-if="loggedIn" class="ghost" :disabled="busy" @click="logout"><van-icon aria-hidden="true" name="sign" /> 退出</button>
     </header>
+
     <div v-if="message" class="notice success" role="status">{{ message }}</div>
     <div v-if="error" class="notice error" role="alert">{{ error }}</div>
+
     <section v-if="job" class="job-result" :class="pending(job) ? 'waiting' : job.status === 'succeeded' ? 'success' : 'error'" role="status" aria-live="polite">
-      <b>{{ job.kind === 'enrollment' ? '人脸录入' : '签到结果' }}</b><p>{{ job.message }}</p>
-      <p v-if="job.result">{{ job.result.name }} · {{ job.result.event_name }}<br>{{ dateTime(job.result.checked_at) }}</p>
-      <button v-if="pending(job)" class="link" @click="refreshJob"><van-icon aria-hidden="true" name="replay" /> 刷新结果</button>
+      <div class="job-head">
+        <b><span v-if="pending(job)" class="pulse-dot" aria-hidden="true"></span>{{ job.kind === 'enrollment' ? '人脸录入' : '签到结果' }}</b>
+        <button v-if="pending(job)" class="link compact" @click="refreshJob"><van-icon aria-hidden="true" name="replay" /> 刷新结果</button>
+      </div>
+      <p>{{ job.message }}</p>
+      <div v-if="job.result" class="job-receipt">
+        <strong>{{ job.result.name }}</strong> · {{ job.result.event_name }}<br>{{ dateTime(job.result.checked_at) }}
+      </div>
     </section>
 
-    <section v-if="mode === 'home'" class="hero">
-      <div class="camera-mark"><van-icon aria-hidden="true" name="photograph" /></div>
-      <h2>拍照签到</h2><p>无需登录。请正对镜头，确保只有本人入镜。</p>
+    <section v-if="mode === 'home'" class="surface">
+      <div class="hero-head">
+        <div class="camera-mark"><van-icon aria-hidden="true" name="photograph" /></div>
+        <div>
+          <h2>拍照签到</h2>
+          <p>无需登录，请正对镜头确保只有本人入镜。</p>
+        </div>
+      </div>
+
       <label>签到活动<select v-model="selectedEvent" @change="changeEvent">
         <option disabled value="">{{ events.length ? '请选择活动' : '暂无活动，请联系管理员' }}</option>
         <option v-for="event in events" :key="event.id" :value="event.id">{{ event.name }}{{ event.phase !== 'open' ? `（${event.phase === 'upcoming' ? '未开始' : event.phase === 'cancelled' ? '已取消' : '已结束'}）` : '' }}</option>
       </select></label>
-      <p v-if="activeEvent" class="sub">{{ dateTime(activeEvent.starts_at) }} — {{ dateTime(activeEvent.ends_at) }}</p>
-      <button class="link compact" :disabled="busy" @click="perform(loadEvents)">刷新活动</button>
-      <label class="upload"><input type="file" accept="image/jpeg,image/png,image/webp" capture="user" aria-label="签到照片" @change="selectPhoto"><span><van-icon aria-hidden="true" name="photograph" /> {{ preparing ? '正在整理照片…' : photo ? '照片已选择，可重新拍摄' : '拍照或选择照片' }}</span></label>
+
+      <div class="event-meta" :class="{ empty: !activeEvent }">
+        <span v-if="activeEvent">{{ dateTime(activeEvent.starts_at) }} — {{ dateTime(activeEvent.ends_at) }}</span>
+        <button class="link compact" :disabled="busy" @click="perform(loadEvents)"><van-icon aria-hidden="true" name="replay" /> 刷新活动</button>
+      </div>
+
+      <label class="upload" :class="{ 'has-photo': Boolean(photo) }">
+        <input type="file" accept="image/jpeg,image/png,image/webp" capture="user" aria-label="签到照片" @change="selectPhoto">
+        <span><van-icon aria-hidden="true" name="photograph" /> {{ preparing ? '正在整理照片…' : photo ? '照片已选择，点击重新拍摄' : '拍照或选择照片' }}</span>
+        <small>支持 JPEG / PNG / WebP，自动压缩上传</small>
+      </label>
+
       <img v-if="preview" class="preview" :src="preview" alt="待上传照片预览">
+
       <button class="primary" :disabled="busy || preparing || !initialized || !photo || !canCheckin" @click="anonymousCheckin"><van-icon aria-hidden="true" name="passed" /> {{ busy ? '提交中…' : pending(job) ? '正在处理…' : '开始签到' }}</button>
-      <p class="privacy">照片仅用于本次身份核验，临时签到照片 24 小时后清理。</p>
+      <p class="privacy">照片仅用于本次身份核验，临时签到照片 24 小时后自动清理。</p>
+
       <div class="actions">
         <button :disabled="busy" @click="go('register')"><van-icon aria-hidden="true" name="add-o" /> 注册账号</button>
         <button v-if="!loggedIn" :disabled="busy" @click="go('login')"><van-icon aria-hidden="true" name="user-o" /> 登录</button>
         <button v-else :disabled="busy" @click="go('profile')"><van-icon aria-hidden="true" name="user-o" /> 个人中心</button>
       </div>
-      <button v-if="me?.role === 'admin'" class="secondary" :disabled="busy" @click="go('admin')">管理活动与人员</button>
+      <button v-if="me?.role === 'admin'" class="secondary" :disabled="busy" @click="go('admin')"><van-icon aria-hidden="true" name="setting-o" /> 管理活动与人员</button>
     </section>
 
-    <form v-else-if="mode === 'register'" @submit.prevent="register">
+    <form v-else-if="mode === 'register'" class="surface" @submit.prevent="register">
       <p class="sub">填写基本信息，并上传一张清晰的本人正面单人照片。</p>
       <label>姓名<input v-model="form.name" maxlength="40" autocomplete="name" required></label>
       <label>学号/工号<input v-model="form.student_id" maxlength="32" pattern="[A-Za-z0-9_-]+" autocomplete="off" required></label>
       <label>账号<input v-model="form.username" minlength="3" maxlength="32" pattern="[A-Za-z0-9_-]+" autocomplete="username" required></label>
       <label>密码<input v-model="form.password" type="password" minlength="8" maxlength="128" placeholder="至少 8 位" autocomplete="new-password" required></label>
-      <label class="upload"><input type="file" accept="image/jpeg,image/png,image/webp" capture="user" aria-label="标准照片" @change="selectPhoto"><span><van-icon aria-hidden="true" name="photograph" /> {{ preparing ? '正在整理照片…' : photo ? '照片已选择' : '上传标准照片' }}</span></label>
+      <label class="upload" :class="{ 'has-photo': Boolean(photo) }">
+        <input type="file" accept="image/jpeg,image/png,image/webp" capture="user" aria-label="标准照片" @change="selectPhoto">
+        <span><van-icon aria-hidden="true" name="photograph" /> {{ preparing ? '正在整理照片…' : photo ? '照片已选择，点击更换' : '上传标准照片' }}</span>
+        <small>正面清晰单人照，用于人脸特征建库</small>
+      </label>
       <img v-if="preview" class="preview" :src="preview" alt="待上传照片预览">
       <label class="check"><input v-model="form.consent" type="checkbox" required>我同意照片与人脸特征用于本课程签到；标准照片保留至本人删除，临时签到照片保留 24 小时。</label>
       <button class="primary" :disabled="busy || preparing || !initialized || !photo || !form.consent">{{ busy ? '提交中…' : '创建账号并上传' }}</button>
       <button type="button" class="link" :disabled="busy" @click="go('home')">返回签到</button>
     </form>
 
-    <form v-else-if="mode === 'login'" @submit.prevent="login">
+    <form v-else-if="mode === 'login'" class="surface" @submit.prevent="login">
+      <p class="sub">登录后可管理个人标准照片与查看历史签到记录。</p>
       <label>账号<input v-model="loginForm.username" maxlength="32" autocomplete="username" required></label>
       <label>密码<input v-model="loginForm.password" type="password" maxlength="128" autocomplete="current-password" required></label>
       <button class="primary" :disabled="busy || !initialized">{{ busy ? '登录中…' : '登录' }}</button>
-      <button type="button" class="link" :disabled="busy" @click="go('register')">注册账号</button>
-      <button type="button" class="link" :disabled="busy" @click="go('home')">返回签到</button>
+      <div class="actions">
+        <button type="button" :disabled="busy" @click="go('register')">注册账号</button>
+        <button type="button" :disabled="busy" @click="go('home')">返回签到</button>
+      </div>
     </form>
 
-    <section v-else-if="mode === 'profile'">
-      <div class="profile"><div class="avatar">{{ me?.name?.slice(0, 1) }}</div><div><h2>{{ me?.name }}</h2><p>{{ me?.student_id }} · {{ me?.username }}</p></div></div>
-      <h3>我的照片</h3><p class="sub">仅“已录入”的照片参与签到。换照核验成功后，原标准照自动停用。</p>
-      <p v-if="!photos.length" class="sub">暂无照片，请上传标准照完成人脸录入。</p>
-      <article v-for="item in photos" :key="item.id" class="photo-item">
-        <div class="row"><img class="thumbnail" :src="`/api/photos/${item.id}`" alt="我的标准照片"><span>标准照片<br><small>{{ dateTime(item.created_at) }}</small></span><b :class="item.status">{{ photoStatus(item.status) }}</b><button class="delete" :disabled="busy" aria-label="删除照片" @click="deletePhoto(item.id)"><van-icon aria-hidden="true" name="delete-o" /></button></div>
-        <p v-if="item.reason" class="photo-reason">{{ item.reason }}</p>
-        <button v-if="['uploaded', 'rejected'].includes(item.status)" class="link compact" :disabled="busy" @click="reindex(item)">重新核验</button>
-      </article>
-      <label class="upload"><input type="file" accept="image/jpeg,image/png,image/webp" capture="user" aria-label="新标准照片" @change="selectPhoto"><span><van-icon aria-hidden="true" name="photograph" /> {{ preparing ? '正在整理照片…' : photo ? '照片已选择' : '上传新标准照' }}</span></label>
-      <img v-if="preview" class="preview" :src="preview" alt="待上传照片预览">
-      <button class="primary" :disabled="busy || preparing || !initialized || !photo || pending(job)" @click="uploadStandard">上传并核验</button>
-      <button class="secondary" :disabled="busy" @click="go('records')">查看签到记录</button>
-      <button v-if="me?.role === 'admin'" class="secondary" :disabled="busy" @click="go('admin')">管理活动与人员</button>
-      <button class="link" :disabled="busy" @click="go('home')">返回签到</button>
-    </section>
+    <template v-else-if="mode === 'profile'">
+      <section class="surface">
+        <div class="profile">
+          <div class="avatar">{{ me?.name?.slice(0, 1) }}</div>
+          <div>
+            <h2>{{ me?.name }}</h2>
+            <p>{{ me?.student_id }} · {{ me?.username }}</p>
+          </div>
+        </div>
+      </section>
 
-    <section v-else-if="mode === 'records'">
+      <section class="surface">
+        <div class="section-head">
+          <h3>我的照片</h3>
+          <p class="sub">仅“已录入”的照片参与签到。换照核验成功后，原标准照自动停用。</p>
+        </div>
+        <p v-if="!photos.length" class="sub">暂无照片，请上传标准照完成人脸录入。</p>
+        <article v-for="item in photos" :key="item.id" class="photo-item">
+          <div class="row">
+            <img class="thumbnail" :src="`/api/photos/${item.id}`" alt="我的标准照片">
+            <span>标准照片<small>{{ dateTime(item.created_at) }}</small></span>
+            <b class="status-pill" :class="item.status">{{ photoStatus(item.status) }}</b>
+            <button class="delete" :disabled="busy" aria-label="删除照片" @click="deletePhoto(item.id)"><van-icon aria-hidden="true" name="delete-o" /></button>
+          </div>
+          <p v-if="item.reason" class="photo-reason">{{ item.reason }}</p>
+          <button v-if="['uploaded', 'rejected'].includes(item.status)" class="link compact" :disabled="busy" @click="reindex(item)">重新核验</button>
+        </article>
+
+        <label class="upload" :class="{ 'has-photo': Boolean(photo) }">
+          <input type="file" accept="image/jpeg,image/png,image/webp" capture="user" aria-label="新标准照片" @change="selectPhoto">
+          <span><van-icon aria-hidden="true" name="photograph" /> {{ preparing ? '正在整理照片…' : photo ? '照片已选择，点击更换' : '上传新标准照' }}</span>
+          <small>每人最多保留 5 张照片</small>
+        </label>
+        <img v-if="preview" class="preview" :src="preview" alt="待上传照片预览">
+        <button class="primary" :disabled="busy || preparing || !initialized || !photo || pending(job)" @click="uploadStandard">上传并核验</button>
+      </section>
+
+      <div class="nav-footer">
+        <button class="secondary" :disabled="busy" @click="go('records')"><van-icon aria-hidden="true" name="notes-o" /> 查看签到记录</button>
+        <button v-if="me?.role === 'admin'" class="secondary" :disabled="busy" @click="go('admin')"><van-icon aria-hidden="true" name="setting-o" /> 管理活动与人员</button>
+        <button class="link" :disabled="busy" @click="go('home')">返回签到</button>
+      </div>
+    </template>
+
+    <section v-else-if="mode === 'records'" class="surface">
       <p v-if="!records.length" class="sub">暂无记录。</p>
-      <article v-for="item in records" :key="item.id" class="record-row"><div><b>{{ item.event_name }}</b><small>签到成功</small></div><time>{{ dateTime(item.checked_at) }}</time></article>
-      <button class="secondary" :disabled="busy" @click="go('records')">刷新记录</button><button class="link" :disabled="busy" @click="go('profile')">返回我的照片</button>
+      <article v-for="item in records" :key="item.id" class="record-row">
+        <div><b>{{ item.event_name }}</b><small>签到成功</small></div>
+        <time>{{ dateTime(item.checked_at) }}</time>
+      </article>
+      <div class="nav-footer">
+        <button class="secondary" :disabled="busy" @click="go('records')">刷新记录</button>
+        <button class="link" :disabled="busy" @click="go('profile')">返回我的照片</button>
+      </div>
     </section>
 
-    <section v-else-if="mode === 'admin' && me?.role === 'admin'"><AdminPanel :request="api" :run="perform" :busy="busy" /><button class="link" :disabled="busy" @click="go('profile')">返回个人中心</button></section>
+    <section v-else-if="mode === 'admin' && me?.role === 'admin'">
+      <AdminPanel :request="api" :run="perform" :busy="busy" />
+      <button class="link" :disabled="busy" @click="go('profile')">返回个人中心</button>
+    </section>
   </main>
 </template>
