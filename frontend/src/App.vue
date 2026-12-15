@@ -2,6 +2,7 @@
 import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { showConfirmDialog, Icon as VanIcon } from 'vant'
 import AdminPanel from './AdminPanel.vue'
+import PhotoCapture from './PhotoCapture.vue'
 import { dateTime, pending, photoStatus, type Attendance, type EventItem, type Job, type Photo, type User } from './types'
 
 type Page = 'home' | 'register' | 'login' | 'profile' | 'records' | 'admin'
@@ -46,11 +47,8 @@ function clearPhoto() {
   preview.value = ''; photo.value = null; requestKey.value = ''; preparing.value = false
 }
 function changeEvent() { requestKey.value = crypto.randomUUID() }
-async function selectPhoto(event: Event) {
+async function selectPhotoFile(file: File) {
   clearPhoto(); error.value = ''; message.value = ''
-  const input = event.target as HTMLInputElement
-  const file = input.files?.[0]; input.value = ''
-  if (!file) return
   if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type)) { error.value = '请选择 JPEG、PNG 或 WebP 照片'; return }
   if (file.size > 20 * 1024 * 1024) { error.value = '原照片不能超过 20 MB'; return }
   const ticket = selection
@@ -225,13 +223,15 @@ onUnmounted(() => { clearPhoto(); stopPolling() })
         <button class="link compact" :disabled="busy" @click="perform(loadEvents)"><van-icon aria-hidden="true" name="replay" /> 刷新活动</button>
       </div>
 
-      <label class="upload" :class="{ 'has-photo': Boolean(photo) }">
-        <input type="file" accept="image/jpeg,image/png,image/webp" capture="user" aria-label="签到照片" @change="selectPhoto">
-        <span><van-icon aria-hidden="true" name="photograph" /> {{ preparing ? '正在整理照片…' : photo ? '照片已选择，点击重新拍摄' : '拍照或选择照片' }}</span>
-        <small>支持 JPEG / PNG / WebP，自动压缩上传</small>
-      </label>
-
-      <img v-if="preview" class="preview" :src="preview" alt="待上传照片预览">
+      <PhotoCapture
+        input-label="签到照片"
+        hint="网页深色取景直接拍照（无白光闪屏），或从相册选择"
+        :preview="preview"
+        :preparing="preparing"
+        :has-photo="Boolean(photo)"
+        :disabled="busy"
+        @select="selectPhotoFile"
+      />
 
       <button class="primary" :disabled="busy || preparing || !initialized || !photo || !canCheckin" @click="anonymousCheckin"><van-icon aria-hidden="true" name="passed" /> {{ busy ? '提交中…' : pending(job) ? '正在处理…' : '开始签到' }}</button>
       <p class="privacy">照片仅用于本次身份核验，临时签到照片 24 小时后自动清理。</p>
@@ -250,12 +250,15 @@ onUnmounted(() => { clearPhoto(); stopPolling() })
       <label>学号/工号<input v-model="form.student_id" maxlength="32" pattern="[A-Za-z0-9_-]+" autocomplete="off" required></label>
       <label>账号<input v-model="form.username" minlength="3" maxlength="32" pattern="[A-Za-z0-9_-]+" autocomplete="username" required></label>
       <label>密码<input v-model="form.password" type="password" minlength="8" maxlength="128" placeholder="至少 8 位" autocomplete="new-password" required></label>
-      <label class="upload" :class="{ 'has-photo': Boolean(photo) }">
-        <input type="file" accept="image/jpeg,image/png,image/webp" capture="user" aria-label="标准照片" @change="selectPhoto">
-        <span><van-icon aria-hidden="true" name="photograph" /> {{ preparing ? '正在整理照片…' : photo ? '照片已选择，点击更换' : '上传标准照片' }}</span>
-        <small>正面清晰单人照，用于人脸特征建库</small>
-      </label>
-      <img v-if="preview" class="preview" :src="preview" alt="待上传照片预览">
+      <PhotoCapture
+        input-label="标准照片"
+        hint="正面清晰单人照，支持网页直接拍照或从相册选择"
+        :preview="preview"
+        :preparing="preparing"
+        :has-photo="Boolean(photo)"
+        :disabled="busy"
+        @select="selectPhotoFile"
+      />
       <label class="check"><input v-model="form.consent" type="checkbox" required>我同意照片与人脸特征用于本课程签到；标准照片保留至本人删除，临时签到照片保留 24 小时。</label>
       <button class="primary" :disabled="busy || preparing || !initialized || !photo || !form.consent">{{ busy ? '提交中…' : '创建账号并上传' }}</button>
       <button type="button" class="link" :disabled="busy" @click="go('home')">返回签到</button>
@@ -300,12 +303,15 @@ onUnmounted(() => { clearPhoto(); stopPolling() })
           <button v-if="['uploaded', 'rejected'].includes(item.status)" class="link compact" :disabled="busy" @click="reindex(item)">重新核验</button>
         </article>
 
-        <label class="upload" :class="{ 'has-photo': Boolean(photo) }">
-          <input type="file" accept="image/jpeg,image/png,image/webp" capture="user" aria-label="新标准照片" @change="selectPhoto">
-          <span><van-icon aria-hidden="true" name="photograph" /> {{ preparing ? '正在整理照片…' : photo ? '照片已选择，点击更换' : '上传新标准照' }}</span>
-          <small>每人最多保留 5 张照片</small>
-        </label>
-        <img v-if="preview" class="preview" :src="preview" alt="待上传照片预览">
+        <PhotoCapture
+          input-label="新标准照片"
+          hint="每人最多保留 5 张照片，支持网页拍照或从相册选择"
+          :preview="preview"
+          :preparing="preparing"
+          :has-photo="Boolean(photo)"
+          :disabled="busy"
+          @select="selectPhotoFile"
+        />
         <button class="primary" :disabled="busy || preparing || !initialized || !photo || pending(job)" @click="uploadStandard">上传并核验</button>
       </section>
 
