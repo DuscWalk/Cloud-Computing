@@ -56,7 +56,8 @@ button, input, select {
 button {
   cursor: pointer;
   border: 0;
-  transition: background-color 0.16s ease, border-color 0.16s ease, color 0.16s ease, box-shadow 0.16s ease, transform 0.12s ease;
+  -webkit-tap-highlight-color: transparent;
+  transition: background-color 0.14s ease, border-color 0.14s ease, color 0.14s ease, box-shadow 0.14s ease, transform 0.1s ease;
 }
 
 button:active:not(:disabled) {
@@ -318,11 +319,6 @@ select {
   transition: border-color 0.16s ease, background-color 0.16s ease;
 }
 
-.upload:hover {
-  border-color: var(--brand);
-  background: var(--brand-soft);
-}
-
 .upload.has-photo {
   border-style: solid;
   border-color: var(--brand-border);
@@ -417,21 +413,19 @@ select {
   border: 1px solid var(--brand-border);
 }
 
-.capture-cam-btn:hover:not(:disabled) {
+.capture-cam-btn:active:not(:disabled) {
   background: #eddbf0;
-  border-color: var(--brand);
 }
 
 .capture-file-btn {
   color: var(--ink-secondary);
   background: var(--surface);
   border: 1px solid var(--border);
+  -webkit-tap-highlight-color: transparent;
 }
 
-.capture-file-btn:hover:not(.disabled) {
-  color: var(--brand);
-  border-color: var(--brand-border);
-  background: var(--brand-soft);
+.capture-file-btn:active:not(.disabled) {
+  background: var(--surface-muted);
 }
 
 .capture-file-btn.disabled {
@@ -529,10 +523,6 @@ select {
   gap: 6px;
 }
 
-.camera-shutter:hover:not(:disabled) {
-  background: #7e228f;
-}
-
 .camera-util {
   height: 38px;
   padding: 0 12px;
@@ -545,10 +535,6 @@ select {
   align-items: center;
   justify-content: center;
   gap: 5px;
-}
-
-.camera-util:hover:not(:disabled) {
-  background: rgba(255, 255, 255, 0.16);
 }
 
 .camera-error {
@@ -587,10 +573,6 @@ select {
   box-shadow: var(--shadow-btn);
 }
 
-.primary:hover:not(:disabled) {
-  background: var(--brand-hover);
-}
-
 .primary:active:not(:disabled) {
   background: var(--brand-active);
 }
@@ -604,10 +586,8 @@ select {
   background: var(--surface);
 }
 
-.secondary:hover:not(:disabled) {
-  border-color: var(--brand-border);
-  background: var(--brand-soft);
-  color: var(--brand);
+.secondary:active:not(:disabled) {
+  background: var(--surface-muted);
 }
 
 .ghost {
@@ -620,10 +600,8 @@ select {
   border-radius: 999px;
 }
 
-.ghost:hover:not(:disabled) {
-  color: var(--danger);
-  border-color: var(--danger-border);
-  background: var(--danger-bg);
+.ghost:active:not(:disabled) {
+  background: var(--surface-muted);
 }
 
 .link {
@@ -635,9 +613,8 @@ select {
   font-weight: 500;
 }
 
-.link:hover:not(:disabled) {
-  color: var(--brand);
-  background: var(--brand-soft);
+.link:active:not(:disabled) {
+  background: var(--surface-muted);
 }
 
 .compact {
@@ -653,7 +630,7 @@ select {
   flex-shrink: 0;
 }
 
-.compact:hover:not(:disabled) {
+.compact:active:not(:disabled) {
   background: var(--brand-soft);
 }
 
@@ -673,10 +650,8 @@ select {
   background: var(--surface-muted);
 }
 
-.actions button:hover:not(:disabled) {
-  border-color: var(--brand-border);
-  background: var(--brand-soft);
-  color: var(--brand);
+.actions button:active:not(:disabled) {
+  background: #eceff5;
 }
 
 .privacy {
@@ -904,7 +879,7 @@ select {
   font-size: 17px;
 }
 
-.delete:hover:not(:disabled) {
+.delete:active:not(:disabled) {
   color: var(--danger);
   border-color: var(--danger-border);
   background: var(--danger-bg);
@@ -1078,8 +1053,12 @@ select {
   color: var(--ink-secondary);
 }
 
-.button-row button:hover:not(:disabled),
-.gallery-row button:hover:not(:disabled) {
+.button-row button:active:not(:disabled),
+.gallery-row button:active:not(:disabled) {
+  background: var(--surface-muted);
+}
+
+.button-row button.is-open {
   border-color: var(--brand-border);
   color: var(--brand);
   background: var(--brand-soft);
@@ -1090,9 +1069,50 @@ select {
   border-color: var(--danger-border) !important;
 }
 
-.danger-text:hover:not(:disabled) {
-  background: var(--danger-bg) !important;
-  border-color: var(--danger) !important;
+@media (hover: hover) and (pointer: fine) {
+  .upload:hover {
+    border-color: var(--brand);
+    background: var(--brand-soft);
+  }
+  .capture-cam-btn:hover:not(:disabled) {
+    background: #eddbf0;
+    border-color: var(--brand);
+  }
+  .capture-file-btn:hover:not(.disabled),
+  .secondary:hover:not(:disabled),
+  .actions button:hover:not(:disabled),
+  .button-row button:hover:not(:disabled),
+  .gallery-row button:hover:not(:disabled) {
+    border-color: var(--brand-border);
+    color: var(--brand);
+    background: var(--brand-soft);
+  }
+  .camera-shutter:hover:not(:disabled) {
+    background: #7e228f;
+  }
+  .camera-util:hover:not(:disabled) {
+    background: rgba(255, 255, 255, 0.16);
+  }
+  .primary:hover:not(:disabled) {
+    background: var(--brand-hover);
+  }
+  .ghost:hover:not(:disabled),
+  .delete:hover:not(:disabled) {
+    color: var(--danger);
+    border-color: var(--danger-border);
+    background: var(--danger-bg);
+  }
+  .link:hover:not(:disabled) {
+    color: var(--brand);
+    background: var(--brand-soft);
+  }
+  .compact:hover:not(:disabled) {
+    background: var(--brand-soft);
+  }
+  .danger-text:hover:not(:disabled) {
+    background: var(--danger-bg) !important;
+    border-color: var(--danger) !important;
+  }
 }
 
 .form-grid {
